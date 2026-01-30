@@ -51,5 +51,31 @@ def change_brush():
     canvas.change_brush_size(size)
     return '', 204
 
+@app.route('/undo', methods=['POST'])
+def undo():
+    success = canvas.undo()
+    return {'success': success}, 200
+
+@app.route('/redo', methods=['POST'])
+def redo():
+    success = canvas.redo()
+    return {'success': success}, 200
+
+@app.route('/change_mode', methods=['POST'])
+def change_mode():
+    mode = request.form.get('mode')
+    success = canvas.change_mode(mode)
+    return {'success': success}, 200
+
+@app.route('/set_eraser_size', methods=['POST'])
+def set_eraser_size():
+    size = int(request.form.get('size'))
+    canvas.set_eraser_size(size)
+    return '', 204
+
+@app.route('/get_state')
+def get_state():
+    return canvas.get_state(), 200
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', debug=True)
