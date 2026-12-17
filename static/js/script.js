@@ -1,327 +1,414 @@
-document.addEventListener('DOMContentLoaded', function() {
-    // State management
-    let currentMode = 'pen';
-    let currentColor = 'blue';
-    
-    // DOM Elements
-    const colorButtons = document.querySelectorAll('.color-btn');
-    const toolButtons = document.querySelectorAll('.tool-btn');
-    const brushSlider = document.getElementById('brush-slider');
-    const brushSizeDisplay = document.getElementById('brush-size');
-    const eraserSlider = document.getElementById('eraser-slider');
-    const eraserSizeDisplay = document.getElementById('eraser-size');
-    const eraserControl = document.getElementById('eraser-control');
-    const modeBadge = document.getElementById('mode-badge');
-    const modeText = document.getElementById('mode-text');
-    const customColorPicker = document.getElementById('custom-color');
-    
-    // Action buttons
-    const clearBtn = document.getElementById('clear-btn');
-    const saveBtn = document.getElementById('save-btn');
-    const undoBtn = document.getElementById('undo-btn');
-    const redoBtn = document.getElementById('redo-btn');
-    
-    // Utility Functions
-    function showNotification(message, type = 'info') {
-        // Simple notification - can be enhanced with a library
-        console.log(`[${type.toUpperCase()}] ${message}`);
+document.addEventListener('DOMContentLoaded', () => {
+    const state = {
+        mode: 'pen',
+        color: 'blue',
+        canUndo: false,
+        canRedo: false,
+    };
+
+    const INK_GLOWS = {
+        blue: 'rgba(59, 130, 246, 0.18)',
+        red: 'rgba(239, 68, 68, 0.18)',
+        green: 'rgba(34, 197, 94, 0.18)',
+        yellow: 'rgba(234, 179, 8, 0.16)',
+        orange: 'rgba(249, 115, 22, 0.18)',
+        purple: 'rgba(168, 85, 247, 0.18)',
+        pink: 'rgba(236, 72, 153, 0.18)',
+        cyan: 'rgba(6, 182, 212, 0.18)',
+        white: 'rgba(248, 250, 252, 0.14)',
+        black: 'rgba(148, 163, 184, 0.12)',
+    };
+
+    const dom = {
+        stage: document.getElementById('stage'),
+        toolButtons: document.querySelectorAll('.tool-btn'),
+        colorButtons: document.querySelectorAll('.color-btn'),
+        activeColorLabel: document.getElementById('active-color-label'),
+        brushSlider: document.getElementById('brush-slider'),
+        brushSize: document.getElementById('brush-size'),
+        eraserSlider: document.getElementById('eraser-slider'),
+        eraserSize: document.getElementById('eraser-size'),
+        eraserControl: document.getElementById('eraser-control'),
+        modeBadge: document.getElementById('mode-badge'),
+        modeText: document.getElementById('mode-text'),
+        undoBtn: document.getElementById('undo-btn'),
+        redoBtn: document.getElementById('redo-btn'),
+        clearBtn: document.getElementById('clear-btn'),
+        clearLabel: document.getElementById('clear-label'),
+        saveBtn: document.getElementById('save-btn'),
+        guideToggle: document.getElementById('guide-toggle'),
+        guideContent: document.getElementById('guide-content'),
+        shortcutsBtn: document.getElementById('shortcuts-btn'),
+        shortcutsModal: document.getElementById('shortcuts-modal'),
+        closeShortcuts: document.getElementById('close-shortcuts'),
+        statusPill: document.getElementById('connection-status'),
+        statusText: document.getElementById('status-text'),
+        video: document.getElementById('video'),
+        cameraFallback: document.getElementById('camera-fallback'),
+        retryCameraBtn: document.getElementById('retry-camera-btn'),
+        toast: document.getElementById('toast'),
+    };
+
+    let toastTimer = null;
+    let clearConfirmTimer = null;
+    let isConfirmingClear = false;
+
+    function showToast(message, isError = false) {
+        if (!dom.toast) return;
+        dom.toast.textContent = message;
+        dom.toast.classList.toggle('is-error', isError);
+        dom.toast.hidden = false;
+
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => {
+            dom.toast.hidden = true;
+        }, 2200);
     }
-    
-    function updateModeUI(mode) {
-        currentMode = mode;
-        const icons = {
-            'pen': 'fa-pen',
-            'eraser': 'fa-eraser'
-        };
-        const texts = {
-            'pen': 'Pen Mode',
-            'eraser': 'Eraser Mode'
-        };
-        
-        modeBadge.querySelector('i').className = `fas ${icons[mode]}`;
-        modeText.textContent = texts[mode];
-        
-        // Show/hide appropriate controls
-        if (mode === 'eraser') {
-            eraserControl.style.display = 'block';
-        } else {
-            eraserControl.style.display = 'none';
+
+    function getErrorMessage(error, fallback) {
+        if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+            return 'Request timed out — please try again';
         }
+        return error instanceof Error && error.message ? error.message : fallback;
     }
-    
-    async function fetchState() {
+
+    const api = {
+        async postForm(url, params = {}, expectJson = false) {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams(params).toString(),
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!response.ok) {
+                const payload = await response.json().catch(() => null);
+                const msg = payload?.error?.message || `Request failed (${response.status})`;
+                throw new Error(msg);
+            }
+            return expectJson ? response.json() : null;
+        },
+
+        async getState() {
+            const response = await fetch('/get_state', {
+                signal: AbortSignal.timeout(5000),
+            });
+            if (!response.ok) {
+                throw new Error(`State request failed (${response.status})`);
+            }
+            return response.json();
+        },
+    };
+
+    function setConnectionStatus(connected) {
+        if (!dom.statusPill || !dom.statusText) return;
+        dom.statusPill.classList.toggle('is-disconnected', !connected);
+        dom.statusText.textContent = connected ? 'Connected' : 'Disconnected';
+    }
+
+    function renderMode(mode) {
+        state.mode = mode;
+        const isEraser = mode === 'eraser';
+        const icon = dom.modeBadge?.querySelector('i');
+        if (icon) {
+            icon.className = isEraser ? 'fas fa-eraser' : 'fas fa-pen';
+        }
+        if (dom.modeText) {
+            dom.modeText.textContent = isEraser ? 'Eraser mode' : 'Pen mode';
+        }
+        if (dom.eraserControl) {
+            dom.eraserControl.hidden = !isEraser;
+        }
+        dom.toolButtons.forEach((btn) => {
+            const active = btn.dataset.mode === mode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+    }
+
+    function renderColor(color) {
+        state.color = color;
+        document.documentElement.style.setProperty(
+            '--ink-glow',
+            INK_GLOWS[color] || INK_GLOWS.blue
+        );
+        if (dom.activeColorLabel) {
+            dom.activeColorLabel.textContent = color.charAt(0).toUpperCase() + color.slice(1);
+        }
+        dom.colorButtons.forEach((btn) => {
+            const active = btn.dataset.color === color;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        });
+    }
+
+    async function syncState() {
         try {
-            const response = await fetch('/get_state');
-            const state = await response.json();
-            
-            // Update UI based on state
-            undoBtn.disabled = !state.can_undo;
-            redoBtn.disabled = !state.can_redo;
-            
-            return state;
-        } catch (error) {
-            console.error('Error fetching state:', error);
+            const serverState = await api.getState();
+            state.canUndo = Boolean(serverState.can_undo);
+            state.canRedo = Boolean(serverState.can_redo);
+            if (dom.undoBtn) dom.undoBtn.disabled = !state.canUndo;
+            if (dom.redoBtn) dom.redoBtn.disabled = !state.canRedo;
+            setConnectionStatus(true);
+        } catch {
+            setConnectionStatus(false);
         }
     }
-    
-    // Tool Selection
-    toolButtons.forEach(button => {
-        button.addEventListener('click', function() {
-            const mode = this.dataset.mode;
-            
-            // Update active state
-            toolButtons.forEach(btn => btn.classList.remove('active'));
-            this.classList.add('active');
-            
-            // Send to backend
-            fetch('/change_mode', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `mode=${mode}`
-            }).then(response => response.json())
-              .then(data => {
-                  if (data.success) {
-                      updateModeUI(mode);
-                      showNotification(`Switched to ${mode} mode`, 'success');
-                  }
-              });
+
+    // Tool selection
+    dom.toolButtons.forEach((button) => {
+        button.addEventListener('click', async () => {
+            const mode = button.dataset.mode;
+            if (!mode) return;
+            try {
+                const data = await api.postForm('/change_mode', { mode }, true);
+                if (data?.success) {
+                    renderMode(mode);
+                    showToast(mode === 'eraser' ? 'Eraser active' : 'Pen active');
+                }
+            } catch {
+                showToast('Could not switch tool', true);
+            }
         });
     });
-    
-    // Color Selection
-    colorButtons.forEach(button => {
-        button.addEventListener('click', function() {
-            const color = this.dataset.color;
-            
-            // Update active state
-            colorButtons.forEach(btn => btn.classList.remove('active'));
-            this.classList.add('active');
-            
-            // Animation
-            this.style.animation = 'none';
-            setTimeout(() => {
-                this.style.animation = '';
-            }, 10);
-            
-            currentColor = color;
-            
-            fetch('/change_color', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `color=${color}`
-            }).then(() => {
-                updateModeUI('pen');
-                toolButtons.forEach(btn => {
-                    if (btn.dataset.mode === 'pen') btn.classList.add('active');
-                    else btn.classList.remove('active');
-                });
-                showNotification(`Color changed to ${color}`, 'success');
-            });
+
+    // Color selection
+    dom.colorButtons.forEach((button) => {
+        button.addEventListener('click', async () => {
+            const color = button.dataset.color;
+            if (!color) return;
+            try {
+                await api.postForm('/change_color', { color });
+                renderColor(color);
+                renderMode('pen');
+                showToast(`Ink: ${color}`);
+            } catch {
+                showToast('Could not change ink color', true);
+            }
         });
     });
-    
-    // Custom Color Picker
-    customColorPicker.addEventListener('change', function() {
-        const hexColor = this.value;
-        // For custom colors, we'd need to add backend support
-        // This is a placeholder for future enhancement
-        showNotification('Custom color picker - feature coming soon!', 'info');
+
+    // Brush & Eraser sliders (debounced slightly for smooth dragging)
+    let brushTimer = null;
+    dom.brushSlider?.addEventListener('input', () => {
+        const size = dom.brushSlider.value;
+        if (dom.brushSize) dom.brushSize.textContent = size;
+        window.clearTimeout(brushTimer);
+        brushTimer = window.setTimeout(async () => {
+            try {
+                await api.postForm('/change_brush', { size });
+            } catch {
+                showToast('Could not update brush size', true);
+            }
+        }, 60);
     });
-    
-    // Brush Size Control
-    brushSlider.addEventListener('input', function() {
-        const size = this.value;
-        brushSizeDisplay.textContent = size;
-        
-        fetch('/change_brush', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: `size=${size}`
-        });
+
+    let eraserTimer = null;
+    dom.eraserSlider?.addEventListener('input', () => {
+        const size = dom.eraserSlider.value;
+        if (dom.eraserSize) dom.eraserSize.textContent = size;
+        window.clearTimeout(eraserTimer);
+        eraserTimer = window.setTimeout(async () => {
+            try {
+                await api.postForm('/set_eraser_size', { size });
+            } catch {
+                showToast('Could not update eraser size', true);
+            }
+        }, 60);
     });
-    
-    // Eraser Size Control
-    if (eraserSlider) {
-        eraserSlider.addEventListener('input', function() {
-            const size = this.value;
-            eraserSizeDisplay.textContent = size;
-            
-            fetch('/set_eraser_size', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
-                body: `size=${size}`
-            });
-        });
+
+    // Undo / Redo
+    dom.undoBtn?.addEventListener('click', async () => {
+        try {
+            const data = await api.postForm('/undo', {}, true);
+            showToast(data?.success ? 'Undid last stroke' : 'Nothing to undo');
+            await syncState();
+        } catch {
+            showToast('Undo failed', true);
+        }
+    });
+
+    dom.redoBtn?.addEventListener('click', async () => {
+        try {
+            const data = await api.postForm('/redo', {}, true);
+            showToast(data?.success ? 'Redid stroke' : 'Nothing to redo');
+            await syncState();
+        } catch {
+            showToast('Redo failed', true);
+        }
+    });
+
+    // Two-step Clear confirmation
+    function resetClearButton() {
+        isConfirmingClear = false;
+        dom.clearBtn?.classList.remove('is-confirming');
+        if (dom.clearLabel) dom.clearLabel.textContent = 'Clear';
     }
-    
-    // Clear Canvas
-    clearBtn.addEventListener('click', function(e) {
-        e.preventDefault();
-        
-        // Confirmation
-        if (!confirm('Are you sure you want to clear the canvas? This cannot be undone.')) {
+
+    dom.clearBtn?.addEventListener('click', async () => {
+        if (!isConfirmingClear) {
+            isConfirmingClear = true;
+            dom.clearBtn.classList.add('is-confirming');
+            if (dom.clearLabel) dom.clearLabel.textContent = 'Confirm?';
+            window.clearTimeout(clearConfirmTimer);
+            clearConfirmTimer = window.setTimeout(resetClearButton, 3000);
             return;
         }
-        
-        this.style.animation = 'pulse 0.5s ease';
-        setTimeout(() => {
-            this.style.animation = '';
-        }, 500);
-        
-        fetch('/clear', { 
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            }
-        }).then(() => {
-            showNotification('Canvas cleared', 'success');
-            fetchState();
-        });
-    });
-    
-    // Save Image
-    saveBtn.addEventListener('click', function() {
-        this.style.animation = 'pulse 0.5s ease';
-        setTimeout(() => {
-            this.style.animation = '';
-        }, 500);
-        showNotification('Downloading image...', 'info');
-    });
-    
-    // Undo
-    undoBtn.addEventListener('click', function() {
-        fetch('/undo', { 
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            }
-        }).then(response => response.json())
-          .then(data => {
-              if (data.success) {
-                  showNotification('Undo successful', 'success');
-              } else {
-                  showNotification('Nothing to undo', 'info');
-              }
-              fetchState();
-          });
-    });
-    
-    // Redo
-    redoBtn.addEventListener('click', function() {
-        fetch('/redo', { 
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-            }
-        }).then(response => response.json())
-          .then(data => {
-              if (data.success) {
-                  showNotification('Redo successful', 'success');
-              } else {
-                  showNotification('Nothing to redo', 'info');
-              }
-              fetchState();
-          });
-    });
-    
-    // Keyboard Shortcuts
-    document.addEventListener('keydown', function(e) {
-        // Ctrl+Z - Undo
-        if (e.ctrlKey && e.key === 'z') {
-            e.preventDefault();
-            undoBtn.click();
-        }
-        
-        // Ctrl+Y - Redo
-        if (e.ctrlKey && e.key === 'y') {
-            e.preventDefault();
-            redoBtn.click();
-        }
-        
-        // E - Eraser
-        if (e.key === 'e' || e.key === 'E') {
-            e.preventDefault();
-            const eraserBtn = document.querySelector('[data-mode="eraser"]');
-            if (eraserBtn) eraserBtn.click();
-        }
-        
-        // P - Pen
-        if (e.key === 'p' || e.key === 'P') {
-            e.preventDefault();
-            const penBtn = document.querySelector('[data-mode="pen"]');
-            if (penBtn) penBtn.click();
-        }
-        
-        // C - Clear
-        if (e.key === 'c' || e.key === 'C') {
-            if (!e.ctrlKey) {
-                e.preventDefault();
-                clearBtn.click();
-            }
+
+        window.clearTimeout(clearConfirmTimer);
+        resetClearButton();
+        try {
+            await api.postForm('/clear');
+            showToast('Canvas cleared');
+            await syncState();
+        } catch {
+            showToast('Could not clear canvas', true);
         }
     });
-    
-    // Panel Collapse/Expand
-    window.togglePanel = function(header) {
-        const panel = header.closest('.panel');
-        const content = panel.querySelector('.panel-content');
-        const icon = header.querySelector('.toggle-icon');
-        
-        panel.classList.toggle('collapsed');
-        
-        if (panel.classList.contains('collapsed')) {
-            content.style.maxHeight = '0';
-            icon.style.transform = 'rotate(-90deg)';
+
+    dom.saveBtn?.addEventListener('click', () => {
+        showToast('Downloading drawing.png…');
+    });
+
+    // Collapsible Quick Guide
+    dom.guideToggle?.addEventListener('click', () => {
+        const expanded = dom.guideToggle.getAttribute('aria-expanded') === 'true';
+        dom.guideToggle.setAttribute('aria-expanded', String(!expanded));
+        if (dom.guideContent) {
+            dom.guideContent.hidden = expanded;
+        }
+    });
+
+    // Shortcuts Modal
+    function openShortcuts() {
+        if (!dom.shortcutsModal) return;
+        dom.shortcutsModal.hidden = false;
+        dom.closeShortcuts?.focus();
+    }
+
+    function closeShortcuts() {
+        if (!dom.shortcutsModal) return;
+        dom.shortcutsModal.hidden = true;
+        dom.shortcutsBtn?.focus();
+    }
+
+    dom.shortcutsBtn?.addEventListener('click', openShortcuts);
+    dom.closeShortcuts?.addEventListener('click', closeShortcuts);
+    dom.shortcutsModal?.addEventListener('click', (event) => {
+        if (event.target === dom.shortcutsModal) closeShortcuts();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && dom.shortcutsModal && !dom.shortcutsModal.hidden) {
+            closeShortcuts();
+            return;
+        }
+
+        const tag = event.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+            event.preventDefault();
+            dom.undoBtn?.click();
+            return;
+        }
+
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+            event.preventDefault();
+            dom.redoBtn?.click();
+            return;
+        }
+
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+        const key = event.key.toLowerCase();
+        if (key === 'e') {
+            event.preventDefault();
+            document.querySelector('[data-mode="eraser"]')?.click();
+        } else if (key === 'p') {
+            event.preventDefault();
+            document.querySelector('[data-mode="pen"]')?.click();
+        } else if (key === 'c') {
+            event.preventDefault();
+            dom.clearBtn?.click();
+        } else if (event.key === '?') {
+            event.preventDefault();
+            openShortcuts();
+        }
+    });
+
+    // Video feed connectivity & retry
+    dom.video?.addEventListener('error', () => {
+        setConnectionStatus(false);
+        if (dom.cameraFallback) dom.cameraFallback.hidden = false;
+    });
+
+    dom.video?.addEventListener('load', () => {
+        setConnectionStatus(true);
+        if (dom.cameraFallback) dom.cameraFallback.hidden = true;
+    });
+
+    dom.retryCameraBtn?.addEventListener('click', () => {
+        if (!dom.video) return;
+        if (dom.cameraFallback) dom.cameraFallback.hidden = true;
+        dom.video.src = `/video_feed?t=${Date.now()}`;
+        showToast('Reconnecting camera…');
+    });
+
+    // Offline / online detection
+    window.addEventListener('offline', () => {
+        setConnectionStatus(false);
+        showToast('Offline — waiting for connection', true);
+    });
+
+    window.addEventListener('online', () => {
+        showToast('Back online — syncing');
+        void syncState();
+    });
+
+    // Dev fallback switch (?fx=off) and tab visibility pause
+    const fxOff = new URLSearchParams(window.location.search).get('fx') === 'off';
+    if (fxOff) {
+        document.documentElement.dataset.fx = 'off';
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            document.documentElement.dataset.tabHidden = 'true';
         } else {
-            content.style.maxHeight = content.scrollHeight + 'px';
-            icon.style.transform = 'rotate(0deg)';
+            delete document.documentElement.dataset.tabHidden;
+            void syncState();
         }
-    };
-    
-    // Initialize state
-    fetchState();
-    
-    // Update state periodically
-    setInterval(fetchState, 2000);
-    
-    // Connection status monitoring
-    let lastUpdate = Date.now();
-    const statusIndicator = document.querySelector('.status-indicator');
-    const statusText = document.getElementById('status-text');
-    const videoElement = document.getElementById('video');
-    
-    // Monitor video feed for connectivity
-    if (videoElement) {
-        videoElement.addEventListener('error', function() {
-            statusIndicator.style.background = '#ef4444';
-            statusText.textContent = 'Disconnected';
-        });
-        
-        videoElement.addEventListener('load', function() {
-            statusIndicator.style.background = '#22c55e';
-            statusText.textContent = 'Connected';
+    });
+
+    // Pointer-reactive studio spotlight (fine pointers + motion enabled only)
+    const canSpotlight =
+        !fxOff &&
+        window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (canSpotlight && dom.stage) {
+        let rafId = 0;
+        let nextX = '50%';
+        let nextY = '50%';
+
+        dom.stage.addEventListener('pointermove', (event) => {
+            const rect = dom.stage.getBoundingClientRect();
+            nextX = `${Math.round(event.clientX - rect.left)}px`;
+            nextY = `${Math.round(event.clientY - rect.top)}px`;
+            if (!rafId) {
+                rafId = window.requestAnimationFrame(() => {
+                    dom.stage.style.setProperty('--mx', nextX);
+                    dom.stage.style.setProperty('--my', nextY);
+                    rafId = 0;
+                });
+            }
         });
     }
-    
-    // Add smooth scroll to sidebar
-    const sidebar = document.querySelector('.sidebar');
-    if (sidebar) {
-        sidebar.style.scrollBehavior = 'smooth';
-    }
-    
-    console.log('Air Canvas v2.0 initialized successfully!');
-    console.log('Keyboard shortcuts:');
-    console.log('  Ctrl+Z: Undo');
-    console.log('  Ctrl+Y: Redo');
-    console.log('  E: Eraser mode');
-    console.log('  P: Pen mode');
-    console.log('  C: Clear canvas');
+
+    // Initial state & periodic sync
+    void syncState();
+    window.setInterval(() => {
+        if (!document.hidden) void syncState();
+    }, 2000);
 });
