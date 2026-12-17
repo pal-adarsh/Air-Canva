@@ -1,368 +1,95 @@
-# 🎨 Air Canvas v2.0 - Enhanced
+# Air Canvas
 
-An advanced air drawing application that lets you draw using hand gestures detected through your webcam. Now with improved accuracy, smoother performance, and enhanced UI/UX!
+A real-time gesture drawing studio that lets you draw in the air using your webcam, **Flask**, **OpenCV**, and **MediaPipe Hands**.
 
-## ✨ New Features (v2.0)
+## Sample Output
 
-### 🎯 Enhanced Accuracy & Performance
-- **Higher Resolution**: Upgraded to 1280x720 @ 60fps for smoother tracking
-- **Improved Hand Detection**: Enhanced MediaPipe configuration with higher confidence thresholds (0.8/0.7)
-- **Coordinate Smoothing**: Implemented moving average filter to reduce jitter and create smoother lines
-- **Anti-aliasing**: Lines are now drawn with anti-aliasing for professional quality
-- **Better Visual Feedback**: Real-time hand landmarks and gesture indicators
+![Air Canvas sample drawing](static/images/demo-drawing.png)
 
-### 🖌️ Drawing Enhancements
-- **10 Colors**: Black, Blue, Green, Red, Yellow, Purple, Orange, Pink, Cyan, White
-- **Eraser Mode**: Dedicated eraser tool with adjustable size (10-100px)
-- **Brush Size Control**: Fine-grained control (1-30px) with visual preview
-- **White Canvas Background**: Professional white background instead of transparent
-- **Smart Blending**: Better canvas overlay with mask-based blending
+## Features
 
-### 🔄 Undo/Redo System
-- **Full History**: Up to 20 levels of undo/redo
-- **Automatic Snapshots**: Canvas state saved after each drawing stroke
-- **Keyboard Shortcuts**: Ctrl+Z (undo) and Ctrl+Y (redo)
+- **Real-Time Hand Tracking**: Detects your hand via MediaPipe and tracks your index fingertip with an on-screen cursor and live FPS HUD.
+- **Scale-Invariant Pinch-to-Draw**: Uses palm-normalized pinch detection with hysteresis so strokes stay steady even as your hand moves closer to or farther from the camera.
+- **Smooth, Accurate Strokes**: Velocity-adaptive exponential smoothing and deadband jitter filtering keep slow lines steady and fast strokes responsive, with anti-aliased rendering.
+- **Drawing Tools & Palette**:
+  - **Pen Mode** with adjustable brush size (`1–50px`) and 10 ink colors (`blue`, `red`, `green`, `yellow`, `orange`, `purple`, `pink`, `cyan`, `white`, `black`).
+  - **Eraser Mode** with continuous anti-aliased erasing (`10–100px`).
+- **History & Export**: 20-level Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), two-step Clear confirmation (`C`), and one-click PNG export.
+- **Studio Web Interface**: Dark workspace UI with live connection status, toast notifications, camera-unavailable retry fallback, `?fx=off` toggle, and `prefers-reduced-motion` support.
 
-### 🎨 Modern UI/UX
-- **Redesigned Interface**: Clean, modern glassmorphism design
-- **Organized Sidebar**: Tools, colors, settings, and instructions in collapsible panels
-- **Visual Feedback**: Mode badges, status indicators, and smooth animations
-- **Responsive Design**: Works on various screen sizes
-- **Dark Theme**: Professional dark theme with accent colors
+## Tech Stack
 
-### ⌨️ Keyboard Shortcuts
-- `Ctrl + Z` - Undo last action
-- `Ctrl + Y` - Redo
-- `E` - Switch to Eraser mode
-- `P` - Switch to Pen mode
-- `C` - Clear canvas (with confirmation)
+- **Backend**: Python 3.10, Flask, OpenCV (`opencv-python`), MediaPipe (`0.10.21`), NumPy, Pillow
+- **Frontend**: HTML5, CSS3 (custom properties, responsive grid), Vanilla JavaScript (`Fetch API` with timeouts & keyboard shortcuts)
 
-### 🎯 Gesture Recognition Improvements
-- **Pinch Detection**: More accurate pinch threshold with cooldown mechanism
-- **Visual Cursor**: Color-coded cursor at index finger position
-- **Distance Indicator**: Line showing thumb-index distance
-- **Gesture Status**: Real-time status display (Ready/Drawing)
+## Getting Started
 
-## 🚀 Getting Started
+### Prerequisites
 
-### Installation
+- **Python 3.10** (see [runtime.txt](runtime.txt); required for `mediapipe==0.10.21` legacy `mp.solutions` support)
+- A connected webcam
+
+### Installation & Run
 
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd Air-Canva
+# 1. Create and activate a Python 3.10 virtual environment
+py -3.10 -m venv .venv
+.\.venv\Scripts\activate
 
-# Install dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
+pip install "mediapipe==0.10.21"
 
-# Run the application
+# 3. Start the server
 python app.py
 ```
 
-### Usage
+Open **http://127.0.0.1:5000** in your browser.
 
-1. **Start the Server**: Run `python app.py`
-2. **Open Browser**: Navigate to `http://localhost:5000`
-3. **Position Hand**: Show your hand to the camera
-4. **Pinch to Draw**: Bring thumb and index finger together
-5. **Move to Create**: Draw by moving your pinched fingers
+## How to Use
 
-## 📊 Current Capabilities
+1. **Show your hand**: Hold one hand in view of the camera (`Ready` status).
+2. **Pinch to draw**: Bring your thumb and index finger together (`Drawing` status) and move your hand to draw.
+3. **Release to pause**: Separate your fingers to move the cursor without drawing.
+4. **Save**: Click **Save PNG** to download your artwork as `drawing.png`.
 
-| Feature | Status | Description |
-|---------|--------|-------------|
-| Hand Tracking | ✅ Enhanced | MediaPipe with improved confidence |
-| Color Selection | ✅ 10 Colors | Expanded color palette |
-| Brush Control | ✅ Advanced | 1-30px with real-time preview |
-| Eraser | ✅ NEW | Dedicated eraser mode |
-| Undo/Redo | ✅ NEW | 20-level history |
-| Save Image | ✅ Working | PNG export |
-| Clear Canvas | ✅ Enhanced | With confirmation dialog |
-| Keyboard Shortcuts | ✅ NEW | Multiple shortcuts |
-| Responsive UI | ✅ Enhanced | Modern, clean design |
-| Gesture Smoothing | ✅ NEW | Reduced jitter |
+## Keyboard Shortcuts
 
-## 🎯 Suggested Future Enhancements
+| Shortcut | Action |
+| --- | --- |
+| `P` | Switch to Pen mode |
+| `E` | Switch to Eraser mode |
+| `Ctrl + Z` | Undo last stroke |
+| `Ctrl + Y` | Redo stroke |
+| `C` | Clear canvas (two-step confirmation) |
+| `?` | Open keyboard shortcuts modal |
 
-### High Priority Features
+## API Endpoints
 
-#### 1. **Shape Drawing Tools** 🔴 HIGH IMPACT
-Draw geometric shapes with gestures:
-- Rectangle, Circle, Triangle, Arrow, Line tools
-- Two-finger gesture to activate shape mode
-- Click start and end points to define shape
-- Hold gesture for perfect/constrained shapes (square, circle)
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/` | `GET` | Main studio web interface |
+| `/video_feed` | `GET` | MJPEG live camera + canvas stream |
+| `/get_state` | `GET` | Current tool, color, sizes, FPS, and undo/redo state |
+| `/change_mode` | `POST` | Switch between `pen` and `eraser` |
+| `/change_color` | `POST` | Set active ink color |
+| `/change_brush` | `POST` | Set brush size (`1–50`) |
+| `/set_eraser_size` | `POST` | Set eraser size (`10–100`) |
+| `/undo` / `/redo` | `POST` | Step backward or forward in canvas history |
+| `/clear` | `POST` | Reset canvas to white |
+| `/save_image` | `GET` | Download current canvas as `drawing.png` |
 
-**Implementation Guide:**
-```python
-# Add to finger_canvas.py
-self.shape_mode = 'none'  # rectangle, circle, line, etc.
-self.shape_start_point = None
+## Project Structure
 
-# In process_frame, detect shape start/end points
-# Draw preview shape while dragging
-# Finalize shape on release
+```text
+Air-Canva/
+├── app.py               # Flask routes, validation, and MJPEG streaming
+├── finger_canvas.py     # Camera capture, MediaPipe tracking, smoothing, and canvas state
+├── templates/
+│   └── index.html       # Studio UI layout and shortcuts modal
+├── static/
+│   ├── css/style.css    # Dark studio theme, responsive layout, spotlight effect
+│   └── js/script.js     # API client, keyboard shortcuts, toasts, and UI state sync
+├── requirements.txt     # Python dependencies
+└── runtime.txt          # Python runtime version
 ```
-
-#### 2. **Text Tool** 🔴 HIGH IMPACT
-Add text labels to drawings:
-- Gesture-based text mode activation (show 3 fingers)
-- Click to position text
-- Virtual keyboard or voice input
-- Font size, style, and color options
-
-**Implementation:**
-- Use OpenCV `cv2.putText()` for rendering
-- Create popup keyboard UI
-- Store text as overlay layer
-
-#### 3. **Fill Tool (Bucket Fill)** 🟡 MEDIUM IMPACT
-Fill enclosed areas with color:
-- Magic wand style flood fill
-- Pattern and gradient fills
-- Tolerance adjustment
-
-**Implementation:**
-```python
-def flood_fill(self, x, y, fill_color):
-    # Use cv2.floodFill()
-    mask = np.zeros((h+2, w+2), np.uint8)
-    cv2.floodFill(self.canvas, mask, (x,y), fill_color)
-```
-
-#### 4. **Layer System** 🔴 HIGH IMPACT
-Work with multiple layers:
-- Background, drawing, and overlay layers
-- Layer visibility toggle
-- Opacity control per layer
-- Merge/flatten layers
-- Import reference images as background
-
-**Benefits:**
-- Non-destructive editing
-- Better workflow for complex drawings
-- Ability to add reference images
-
-#### 5. **Shape Recognition** 🟡 MEDIUM IMPACT
-Auto-correct hand-drawn shapes:
-- Detect circles, squares, triangles
-- Convert rough sketches to perfect shapes
-- "Shape snap" mode
-
-**Implementation:**
-- Use contour detection
-- Fit geometric shapes to drawn paths
-- Replace with perfect versions
-
-### Medium Priority Features
-
-#### 6. **Advanced Gestures** 🟢 LOW EFFORT
-- **Two-finger pinch**: Zoom in/out on canvas
-- **Two-finger drag**: Pan across canvas
-- **Fist**: Toggle drawing on/off
-- **Peace sign**: Take screenshot
-- **Open palm**: Pause/freeze canvas
-- **Thumbs up**: Confirm action
-
-#### 7. **Export Options** 🟡 MEDIUM
-- PDF export with multiple pages
-- SVG vector export for scalability
-- Animated GIF creation
-- Video recording of drawing process
-- Cloud storage integration (Google Drive, Dropbox)
-
-#### 8. **Drawing Aids** 🟢 LOW EFFORT
-- Grid overlay (customizable spacing)
-- Ruler and measuring tools
-- Symmetry mode (mirror drawing)
-- Snap to grid
-- Guides and rulers
-
-#### 9. **Brush Varieties** 🟡 MEDIUM
-- Spray paint/airbrush effect
-- Calligraphy brush
-- Texture brushes (chalk, charcoal, watercolor)
-- Custom brush creation
-- Pressure sensitivity (if using tablet/stylus)
-
-#### 10. **Animation Mode** 🔴 HIGH EFFORT
-- Frame-by-frame animation
-- Onion skinning (see previous/next frames)
-- Timeline control
-- Export as GIF or MP4
-- Playback controls (play, pause, loop)
-
-### Advanced Features
-
-#### 11. **Multi-User Collaboration** 🔴 COMPLEX
-- Real-time collaborative drawing
-- WebSocket-based synchronization
-- User cursors and colors
-- Chat integration
-- Permission controls (view-only, edit)
-
-**Tech Stack:**
-- Flask-SocketIO for real-time communication
-- Redis for state management
-- Room-based sessions
-
-#### 12. **AI Integration** 🔴 COMPLEX
-- **Auto-shape correction**: AI improves drawn shapes
-- **Sketch-to-image**: Convert sketches to realistic images
-- **Smart fill**: AI suggests fill colors
-- **Object recognition**: Identify and label drawn objects
-- **Style transfer**: Apply artistic styles to drawings
-
-**Technologies:**
-- TensorFlow/PyTorch
-- Pre-trained models (StyleGAN, Pix2Pix)
-- Custom training on drawing datasets
-
-#### 13. **Templates & Backgrounds** 🟢 EASY
-- Pre-made templates (calendars, graphs, diagrams)
-- Custom background upload
-- Photo tracing mode
-- Template library
-- Save custom templates
-
-#### 14. **Accessibility Features** 🟡 IMPORTANT
-- Voice commands for tool selection
-- One-handed mode optimization
-- Colorblind-friendly palettes
-- Screen reader support
-- High contrast mode
-- Adjustable gesture sensitivity
-
-#### 15. **Performance Optimizations** 🟡 TECHNICAL
-- **WebSocket streaming**: Replace HTTP polling
-- **Video codec optimization**: Use H.264 encoding
-- **GPU acceleration**: CUDA for OpenCV operations
-- **Progressive Web App**: Offline capability
-- **Mobile app**: React Native or Flutter version
-- **Caching**: Canvas state caching
-
-## 🔧 Technical Improvements Made
-
-### Backend (finger_canvas.py)
-```python
-# Key improvements:
-- Camera: 640x480 → 1280x720 @ 60fps
-- MediaPipe confidence: 0.7/0.5 → 0.8/0.7
-- Added smoothing buffer (deque)
-- Undo/redo with 20-level history
-- Eraser mode implementation
-- White canvas background
-- Smart mask-based blending
-- UI overlays (status, brush preview)
-```
-
-### Frontend
-```
-HTML/CSS/JS Complete Redesign:
-- Glassmorphism UI design
-- Sidebar with collapsible panels
-- 10-color palette grid
-- Tool mode selection UI
-- Keyboard shortcut system
-- Smooth animations
-- Responsive layout
-- Better error handling
-```
-
-### API Enhancements
-```python
-New endpoints:
-- POST /undo - Undo last action
-- POST /redo - Redo action
-- POST /change_mode - Switch pen/eraser
-- POST /set_eraser_size - Adjust eraser
-- GET /get_state - Canvas state info
-```
-
-## 💡 Implementation Priorities
-
-### Quick Wins (1-2 days each)
-1. ✅ Undo/Redo - **COMPLETED**
-2. ✅ Eraser Mode - **COMPLETED**
-3. Shape drawing (basic)
-4. Grid overlay
-5. More gestures (zoom, pan)
-
-### Medium Projects (3-5 days each)
-6. Layer system
-7. Fill tool
-8. Text tool
-9. Templates
-10. Export options
-
-### Major Projects (1-2 weeks each)
-11. Animation mode
-12. Collaboration
-13. AI features
-14. Mobile app
-15. Shape recognition
-
-## 🎓 Learning Resources
-
-### For Shape Drawing:
-- OpenCV Drawing Functions: `cv2.rectangle()`, `cv2.circle()`, `cv2.ellipse()`
-- Drag & drop UI patterns
-
-### For AI Features:
-- TensorFlow Object Detection
-- GANs for sketch-to-image
-- MediaPipe Holistic for body tracking
-
-### For Collaboration:
-- Flask-SocketIO documentation
-- WebRTC for peer-to-peer
-- Redis for state management
-
-## 🤝 Development Workflow
-
-When adding new features:
-
-1. **Backend** (`finger_canvas.py`):
-   - Add processing logic
-   - Implement gesture detection
-   - Handle state management
-
-2. **API** (`app.py`):
-   - Create endpoint
-   - Add request validation
-   - Return JSON responses
-
-3. **Frontend** (`templates/index.html`):
-   - Add UI controls
-   - Wire up event listeners
-
-4. **Styling** (`static/css/style.css`):
-   - Match existing design
-   - Add hover effects
-   - Ensure responsiveness
-
-5. **JavaScript** (`static/js/script.js`):
-   - Handle user interactions
-   - Make API calls
-   - Update UI state
-
-## 📜 License
-
-Open source - Feel free to use, modify, and distribute.
-
-## 🙏 Credits
-
-- **MediaPipe** - Hand tracking
-- **OpenCV** - Computer vision
-- **Flask** - Web framework
-- **Font Awesome** - Icons
-- **Animate.css** - Animations
-
----
-
-**Version**: 2.0  
-**Last Updated**: January 2026  
-**Status**: Production Ready ✅  
-**Maintainer**: Air Canvas Team
-
-**Happy Drawing! 🎨✨**
